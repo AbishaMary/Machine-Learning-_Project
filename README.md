@@ -125,3 +125,65 @@ Models with values in parentheses are not included in the paper. Detailed result
 | Neural network | nn_aux | 0.87 | 25 |
 |  | nn_aux_emb | 0.78 | 16 |
 
+
+
+## Additional work: replication and extensions
+
+The work below is an addition to the original repository. It uses `RL18_replication.ipynb` and the prepared feather data.
+
+### Replication
+
+The `nn_aux_emb` model (10-model ensemble, trained on 2007-2015, tested on 2016) reached a CRPS of **0.779**, in line with the 0.78 reported above.
+
+To run the notebook with a newer Keras (on Python 3.14), one change was needed in `crps_cost_function`. The line `y_true = y_true[:, 0]` was replaced with:
+
+```python
+y_true = tf.cast(tf.reshape(y_true, [-1]), y_pred.dtype)
+```
+
+### Calibration on 2016
+
+| Measure | Result | Ideal |
+| :--- | :---: | :---: |
+| Mean error (observation - forecast) | -0.15 °C | 0 |
+| Mean PIT | 0.474 | 0.5 |
+| Coverage of central 90% interval | 89.9% | 90% |
+
+The PIT histogram is close to uniform in the middle, with a slope that indicates a slight warm bias.
+
+### Bias analysis
+
+- For a single model, the mean error was 0.01 °C on the training data and -0.16 °C on 2016.
+- The bias varied by month and was largest in January, August and September.
+- The raw ensemble's monthly bias in 2016 differed from its 2007-2015 average. This likely contributes to the network's bias, but does not separate the effects of weather and forecast model changes.
+
+### Experiments
+
+Trained on 2007-2014 and validated on 2015. These scores are not comparable with the 2016 scores. Each value is the average of three individual runs.
+
+| Experiment | Validation CRPS |
+| :--- | :---: |
+| Original network, 15 epochs | 0.843 |
+| With seasonal inputs (sine and cosine of day of year) | 0.843 |
+| With early stopping (best epochs 16, 19, 17) | 0.844 |
+| Quantile network (99 quantiles, pinball loss, early stopping) | 0.840 |
+
+Seasonal inputs and early stopping made no meaningful difference. The quantile network was marginally better (runs: 0.841, 0.842, 0.837). It differs in two ways, as it drops the Gaussian assumption and predicts the correction to the ensemble mean, so the gain cannot be attributed to either one. Its CRPS is approximated from the quantiles.
+
+### Model comparison
+
+Run with `python compare_models.py`, with `data_RL18.feather` in the same folder. All models are scored on 2015.
+
+| Model | CRPS (2015) | Time (s) |
+| :--- | :---: | :---: |
+| Neural network | 0.835 | 128 |
+| LightGBM | 0.855 | 43 |
+| Gradient boosting | 0.867 | 31 |
+| Random forest (200,000-row sample) | 0.892 | 30 |
+| Linear regression | 1.047 | 5 |
+| EMOS (global) | 1.072 | 96 |
+| Raw ensemble | 1.242 | <1 |
+
+The neural network scored best, followed by LightGBM. The regression and tree models learn the correction from 2007-2013 and the uncertainty from 2014, and use a simpler station feature. EMOS and the neural network use 2007-2014. The tree models are untuned, so small gaps should be read with caution. The neural network score differs from the 0.843 obtained in the earlier experiment; the two scripts are not identical and the difference has not been investigated.
+
+The code for the calibration, bias and experiment results (other than the model comparison) is not part of the original notebook and should be added to the repository so these results can be reproduced.

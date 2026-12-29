@@ -79,3 +79,63 @@ Just a quick update of where things are and what I would like to try:
     - Here I would like to find a standard linear network setup which I can use to get the feature importance. 
     - Should the categorical XGBoost work, that would be a great way to find out about the importance of the features.
     - Then we can try picking the most important features with some data denial experiments.
+
+### December 29, 2026
+
+*Abisha*
+
+**Replication**
+
+Ran `RL18_replication.ipynb` with the prepared feather data. The 10-model `nn_aux_emb` ensemble (training 2007-2015, test 2016) scored a CRPS of 0.779, in line with the 0.78 in the README. With a newer Keras, the targets in `crps_cost_function` had to be flattened:
+
+`y_true = tf.cast(tf.reshape(y_true, [-1]), y_pred.dtype)`
+
+**Calibration and bias (2016)**
+
+- Mean error (obs - forecast) -0.15 °C, mean PIT 0.474, central 90% interval coverage 89.9%.
+- Single model: mean error 0.01 °C on training data, -0.16 °C on 2016.
+- Bias varies by month, largest in January, August and September.
+- The raw ensemble's monthly bias in 2016 differed from 2007-2015. This likely contributes, but weather and forecast model changes are not separated.
+
+**Experiments**
+
+Following the October 8 concern about tuning on the test set, these were trained on 2007-2014 and validated on 2015. Averages of three runs:
+
+| Experiment | CRPS (2015) |
+| :--- | :---: |
+| Original network | 0.843 |
+| + seasonal inputs | 0.843 |
+| + early stopping (best epochs 16, 19, 17) | 0.844 |
+| Quantile network, 99 quantiles (approximate CRPS) | 0.840 |
+
+**Model comparison** (`compare_models.py`, scored on 2015)
+
+| Model | CRPS (2015) | Time (s) |
+| :--- | :---: | :---: |
+| Neural network | 0.835 | 128 |
+| LightGBM | 0.855 | 43 |
+| Gradient boosting | 0.867 | 31 |
+| Random forest (200,000-row sample) | 0.892 | 30 |
+| Linear regression | 1.047 | 5 |
+| EMOS (global) | 1.072 | 96 |
+| Raw ensemble | 1.242 | <1 |
+
+The neural network scored best, followed by LightGBM. The regression and tree models learn the correction from 2007-2013 and the uncertainty from 2014, and use a simpler station feature. EMOS and the neural network use 2007-2014. The tree models are untuned, so small gaps should be read with caution. The neural network score differs from the 0.843 obtained in the earlier experiment; the two scripts are not identical and the difference has not been investigated.
+
+**Conclusions**
+
+- Keep the original Gaussian network as the main model.
+- Seasonal inputs and early stopping gave no meaningful gain.
+- The quantile network's gain is marginal. It also predicts the correction to the ensemble mean, so two things changed at once.
+
+**Caveat**
+
+The 2016 results have been inspected in detail. Any further changes motivated by the bias analysis should be chosen on validation data, and 2016 should no longer be treated as fully unseen.
+
+**Next steps**
+
+- [ ] Save the analysis and experiment code in a notebook.
+- [x] Compare with LightGBM and other models (validated on 2015).
+- [ ] Give all models the same training years before drawing conclusions about small gaps.
+- [ ] Train a Gaussian network that also predicts the correction, to separate the two changes in the quantile experiment.
+- [ ] Test whether training on recent data only reduces the bias (compare on validation years).

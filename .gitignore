@@ -17,3 +17,6 @@ nn_postprocessing/__pycache__
 .vscode/
 /standard_postprocessing/tuning_par_plots/
 /results/overview.html
+*.feather
+.venv/
+__pycache__/
